@@ -47,7 +47,7 @@ certificate mismatches, and actual encrypted loopback requests.
 
 ## Switch 2 status
 
-The separate v0.1.2 native test compiles against the Switch 2 SDK and has host TLS tests; physical hardware testing is pending. It has a local approval UI, optional provisioned USB pairing, and disconnect control.
+The separate v0.1.2 native test compiles against the Switch 2 SDK and has host TLS tests; the physical foreground-canvas TLS session has been verified. It has a local approval UI, optional provisioned USB pairing, and disconnect control.
 This demo is an isolated starting point for the consent and input protocol;
 it does not modify or reproduce the system's controller stack.
 
@@ -64,3 +64,7 @@ This project neither captures unrelated applications nor injects controller
 events outside its own canvas.
 
 - [Nintendo: wired controllers](https://en-americas-support.nintendo.com/app/answers/detail/a_id/68551)
+
+## Physical test status
+
+v0.1.2: tested on a physical Switch 2 over a private LAN from Windows. USB-provisioned authentication, in-app remote button input and board-state readback passed. This is a foreground app test only, not control or video capture of unrelated applications.
