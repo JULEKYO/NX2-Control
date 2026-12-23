@@ -47,9 +47,7 @@ certificate mismatches, and actual encrypted loopback requests.
 
 ## Switch 2 status
 
-No device build or console test yet. A future device application would require
-verified supported networking/TLS and foreground-only input handling via its
-documented SDK, an explicit local approval UI and visible disconnect control.
+The separate v0.1.1 native test compiles against the Switch 2 SDK and has host TLS tests; physical hardware testing is pending. It has a local approval UI and disconnect control.
 This demo is an isolated starting point for the consent and input protocol;
 it does not modify or reproduce the system's controller stack.
 
