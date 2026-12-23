@@ -47,7 +47,7 @@ certificate mismatches, and actual encrypted loopback requests.
 
 ## Switch 2 status
 
-The separate v0.1.1 native test compiles against the Switch 2 SDK and has host TLS tests; physical hardware testing is pending. It has a local approval UI and disconnect control.
+The separate v0.1.2 native test compiles against the Switch 2 SDK and has host TLS tests; physical hardware testing is pending. It has a local approval UI, optional provisioned USB pairing, and disconnect control.
 This demo is an isolated starting point for the consent and input protocol;
 it does not modify or reproduce the system's controller stack.
 

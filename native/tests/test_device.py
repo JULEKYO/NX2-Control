@@ -5,7 +5,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 class TLS(unittest.TestCase):
  def setUp(self):
     self.p=subprocess.Popen([str(ROOT/'build/host_server')],stdout=subprocess.PIPE,text=True)
-    self.pin=self.p.stdout.readline().strip();self.token=self.p.stdout.readline().strip();self.assertEqual(len(self.pin),64);self.assertEqual(len(self.token),16)
+    self.pin=self.p.stdout.readline().strip();self.token=self.p.stdout.readline().strip();self.assertEqual(len(self.pin),64);self.assertEqual(len(self.token),32)
  def tearDown(self):
     if self.p.poll() is None:self.p.terminate()
     self.p.wait(timeout=5);self.p.stdout.close();time.sleep(.1)

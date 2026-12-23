@@ -5,6 +5,8 @@ import getpass
 import hashlib
 import hmac
 import ipaddress
+import json
+from pathlib import Path
 import re
 import socket
 import ssl
@@ -20,7 +22,7 @@ class Device:
         if not (private or (_test and ip.is_loopback)):
             raise ValueError('Private LAN IPv4 required')
         pin=''.join(fingerprint.lower().split())
-        if not re.fullmatch('[0-9a-f]{64}',pin) or not re.fullmatch('[0-9a-f]{16}',token):
+        if not re.fullmatch('[0-9a-f]{64}',pin) or not re.fullmatch('[0-9a-f]{16}|[0-9a-f]{32}',token):
             raise ValueError('Use the exact displayed certificate fingerprint and pairing code')
         # Pin-based TLS: the freshly displayed fingerprint is the trust anchor.
         # Never transmit the session secret until the certificate equals that pin.
@@ -90,9 +92,15 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('ip',help='Private IPv4 shown on the Switch')
     p.add_argument('--pin',help='Read the exact 64 hex characters on Switch')
+    p.add_argument('--pair-file',type=Path,help='USB-paired PC profile (private)')
     args=p.parse_args()
-    pin=args.pin or input('Certificate SHA256: ')
-    token=getpass.getpass('Switch pairing code: ').strip().lower()
+    if args.pair_file:
+        profile=json.loads(args.pair_file.read_text(encoding='utf-8'))
+        if set(profile)!={'version','pin','token'} or profile['version']!=1: raise ValueError('Invalid pair profile')
+        pin,token=profile['pin'],profile['token']
+    else:
+        pin=args.pin or input('Certificate SHA256: ')
+        token=getpass.getpass('Switch pairing code: ').strip().lower()
     try:
         with Device(args.ip,pin,token) as d:
             print('Connected to foreground test canvas only.\n');display(d.state)

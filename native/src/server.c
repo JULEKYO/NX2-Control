@@ -22,11 +22,17 @@ static bool want(int r){return r==MBEDTLS_ERR_SSL_WANT_READ||r==MBEDTLS_ERR_SSL_
 static void hex(char*out,const unsigned char*in,size_t n){static const char d[]="0123456789abcdef";for(size_t i=0;i<n;++i){out[2*i]=d[in[i]>>4];out[2*i+1]=d[in[i]&15];}out[2*n]=0;}
 void server_init(Server*s){memset(s,0,sizeof(*s));s->listener=s->peer=-1;}
 void server_stop(Server*s,const char*reason){if(s->peer>=0)close(s->peer);if(s->listener>=0)close(s->listener);if(s->ssl_ready){mbedtls_ssl_free(&s->ssl);mbedtls_ssl_config_free(&s->cfg);mbedtls_x509_crt_free(&s->cert);mbedtls_pk_free(&s->pk);}mbedtls_platform_zeroize(s,sizeof(*s));s->listener=s->peer=-1;snprintf(s->reason,sizeof(s->reason),"%s",reason);}
-static int tls_config(Server*s){
+static int tls_config(Server*s,const Pairing *pair){
  mbedtls_ssl_init(&s->ssl);mbedtls_ssl_config_init(&s->cfg);mbedtls_x509_crt_init(&s->cert);mbedtls_pk_init(&s->pk);s->ssl_ready=true;
  mbedtls_x509write_cert w;mbedtls_x509write_crt_init(&w);mbedtls_mpi serial;mbedtls_mpi_init(&serial);
  unsigned char der[2048],id[16],hash[32];int rc;
  #define DO(x) do{rc=(x);if(rc!=0)goto end;}while(0)
+ if(pair){
+  DO(mbedtls_x509_crt_parse_der(&s->cert,pair->cert,pair->certlen));
+  DO(mbedtls_pk_parse_key(&s->pk,pair->key,pair->keylen,NULL,0));
+  DO(mbedtls_pk_check_pair(&s->cert.pk,&s->pk));
+  if(!mbedtls_pk_can_do(&s->pk,MBEDTLS_PK_ECDSA)){rc=MBEDTLS_ERR_SSL_BAD_INPUT_DATA;goto end;}
+ }else{
  DO(mbedtls_pk_setup(&s->pk,mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)));
  DO(mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_SECP256R1,mbedtls_pk_ec(s->pk),s->rng,s->rng_arg));
  DO(s->rng(s->rng_arg,id,sizeof(id)));id[0]|=1;
@@ -43,6 +49,7 @@ static int tls_config(Server*s){
  DO(mbedtls_x509write_crt_set_key_usage(&w,MBEDTLS_X509_KU_DIGITAL_SIGNATURE));
  rc=mbedtls_x509write_crt_der(&w,der,sizeof(der),s->rng,s->rng_arg);if(rc<0)goto end;
  DO(mbedtls_x509_crt_parse_der(&s->cert,der+sizeof(der)-rc,(size_t)rc));
+ }
  DO(mbedtls_sha256_ret(s->cert.raw.p,s->cert.raw.len,hash,0));hex(s->pin,hash,sizeof(hash));
  DO(mbedtls_ssl_config_defaults(&s->cfg,MBEDTLS_SSL_IS_SERVER,MBEDTLS_SSL_TRANSPORT_STREAM,MBEDTLS_SSL_PRESET_DEFAULT));
  mbedtls_ssl_conf_min_version(&s->cfg,MBEDTLS_SSL_MAJOR_VERSION_3,MBEDTLS_SSL_MINOR_VERSION_3);
@@ -53,12 +60,15 @@ static int tls_config(Server*s){
  end:mbedtls_mpi_free(&serial);mbedtls_x509write_crt_free(&w);return rc;
  #undef DO
 }
-bool server_start(Server*s,uint32_t addr,uint32_t mask,int(*rng)(void*,unsigned char*,size_t),void*arg,uint64_t now){
+bool server_start(Server*s,uint32_t addr,uint32_t mask,int(*rng)(void*,unsigned char*,size_t),void*arg,uint64_t now,const Pairing *pair){
  if(s->active)return false;
  if(!private_ip(addr)||mask==0||mask==0xffffffffu){server_stop(s,"Private LAN required");return false;}
  s->addr=addr;s->mask=mask;s->rng=rng;s->rng_arg=arg;
- unsigned char token[8];if(rng(arg,token,sizeof(token))){server_stop(s,"Random failed");return false;}hex(s->token,token,sizeof(token));canvas_start(&s->canvas,s->token,now);mbedtls_platform_zeroize(token,sizeof(token));
- int rc=tls_config(s);if(rc){char msg[64];snprintf(msg,sizeof(msg),"TLS setup failed: %d",rc);server_stop(s,msg);return false;}
+ s->trusted=(pair!=NULL);
+ if(pair)memcpy(s->token,pair->token,sizeof(s->token));
+ else {unsigned char token[NX2_TOKEN_LEN/2];if(rng(arg,token,sizeof(token))){server_stop(s,"Random failed");return false;}hex(s->token,token,sizeof(token));mbedtls_platform_zeroize(token,sizeof(token));}
+ canvas_start(&s->canvas,s->token,now);
+ int rc=tls_config(s,pair);if(rc){char msg[64];snprintf(msg,sizeof(msg),"TLS setup failed: %d",rc);server_stop(s,msg);return false;}
  s->listener=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);if(s->listener<0){server_stop(s,"Socket failed");return false;}
  struct sockaddr_in sa={0};sa.sin_family=AF_INET;sa.sin_port=htons(NX2_PORT);sa.sin_addr.s_addr=addr;
  if(!nonblocking(s->listener)||bind(s->listener,(struct sockaddr*)&sa,sizeof(sa))||listen(s->listener,1)){server_stop(s,"Bind/listen failed");return false;}

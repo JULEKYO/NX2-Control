@@ -9,9 +9,9 @@ LDFLAGS := -specs=$(LIB)/switch.specs -fPIE -mtp=soft -mcpu=cortex-a78c+crypto -
 all: build/NX2-Control.nro
 build:
 	mkdir -p build
-build/NX2-Control.elf: src/main.c src/server.c src/canvas.c | build
+build/NX2-Control.elf: src/main.c src/server.c src/canvas.c src/pairing.c | build
 	$(CC) $(CFLAGS) $^ $(LDFLAGS) -lmbedtls -lmbedx509 -lmbedcrypto -lnx -o $@
 build/NX2-Control.nacp: | build
-	$(TOOLS)/nacptool --create 'NX2 Control (App Test)' 'JULEKYO' 0.1.1 $@
+	$(TOOLS)/nacptool --create 'NX2 Control (App Test)' 'JULEKYO' 0.1.2 $@
 build/NX2-Control.nro: build/NX2-Control.elf build/NX2-Control.nacp
 	$(TOOLS)/elf2nro $< $@ --nacp=build/NX2-Control.nacp --icon=$(LIB)/default_icon.jpg
