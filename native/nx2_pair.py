@@ -17,7 +17,7 @@ def generate(destination):
             # .NET in-memory ECDSA identity, no system certificate store installation.
             script=r'''
 $ErrorActionPreference='Stop'
-$ecdsa=[System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve]::NamedCurves.nistP256)
+$ecdsa=[System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve]::CreateFromFriendlyName('nistP256'))
 try {
  $req=[System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=NX2-Control-Foreground',$ecdsa,[System.Security.Cryptography.HashAlgorithmName]::SHA256)
  $crt=$req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-1),[DateTimeOffset]::UtcNow.AddDays(365))
@@ -27,7 +27,7 @@ try {
  } finally {$crt.Dispose()}
 } finally {$ecdsa.Dispose()}
 '''
-            subprocess.run([pwsh,'-NoProfile','-NonInteractive','-Command',script],env=dict(os.environ,NX2_CERT_OUT=str(cert),NX2_KEY_OUT=str(key)),check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+            subprocess.run([pwsh,'-NoProfile','-NonInteractive','-Command',script],env=dict(os.environ,NX2_CERT_OUT=str(cert),NX2_KEY_OUT=str(key)),check=True,stdout=subprocess.DEVNULL,stderr=None)
         else: raise RuntimeError('OpenSSL or Windows PowerShell 7 required')
         c,k=cert.read_bytes(),key.read_bytes()
         if not (0<len(c)<=2048 and 0<len(k)<=2048):raise ValueError('Unexpected certificate/key size')
