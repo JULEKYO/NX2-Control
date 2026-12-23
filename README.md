@@ -9,7 +9,7 @@ commands, remote shell, framebuffer capture, device files or firmware access.
 
 ## Try it locally
 
-Python 3.10+ and OpenSSL on your PATH are required. No third-party Python modules.
+Python 3.10+ and OpenSSL on your PATH (or PowerShell 7 on Windows) are required. No third-party Python modules or system certificate store changes.
 
 1. Extract the ZIP and open a terminal in the folder.
 2. Run `python nx2_control.py demo`.

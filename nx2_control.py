@@ -6,6 +6,8 @@ import argparse
 import getpass
 import hmac
 import json
+import os
+import shutil
 import secrets
 import ssl
 import subprocess
@@ -188,11 +190,42 @@ def generate_test_cert(folder):
     """Fresh, local-only development certificate; private key discarded at exit."""
     folder = Path(folder)
     cert, key = folder / "cert.pem", folder / "key.pem"
-    subprocess.run(
-        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-         "-subj", "/CN=NX2-Control-Local-Demo", "-addext", "subjectAltName=IP:127.0.0.1",
-         "-keyout", str(key), "-out", str(cert)],
-        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    openssl = shutil.which("openssl")
+    if openssl:
+        subprocess.run(
+            [openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+             "-subj", "/CN=NX2-Control-Local-Demo", "-addext", "subjectAltName=IP:127.0.0.1",
+             "-keyout", str(key), "-out", str(cert)],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif os.name == "nt" and (pwsh := shutil.which("pwsh")):
+        # PowerShell 7 runs .NET certificate generation in memory; no trust store writes.
+        script = r"""
+$ErrorActionPreference = 'Stop'
+$rsa = [System.Security.Cryptography.RSA]::Create(2048)
+try {
+  $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+    'CN=NX2-Control-Local-Demo', $rsa,
+    [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+    [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+  $san=[System.Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new()
+  $san.AddIpAddress([System.Net.IPAddress]::Loopback)
+  $req.CertificateExtensions.Add($san.Build())
+  $req.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($true,$false,0,$true))
+  $usage=[System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature -bor [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::KeyEncipherment -bor [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::KeyCertSign
+  $req.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new($usage,$true))
+  $req.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509SubjectKeyIdentifierExtension]::new($req.PublicKey,$false))
+  $cert=$req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-1),[DateTimeOffset]::UtcNow.AddDays(1))
+  try {
+    [IO.File]::WriteAllText($env:NX2_DEMO_CERT,$cert.ExportCertificatePem())
+    [IO.File]::WriteAllText($env:NX2_DEMO_KEY,$rsa.ExportPkcs8PrivateKeyPem())
+  } finally { $cert.Dispose() }
+} finally { $rsa.Dispose() }
+"""
+        env = dict(os.environ, NX2_DEMO_CERT=str(cert), NX2_DEMO_KEY=str(key))
+        subprocess.run([pwsh, "-NoProfile", "-NonInteractive", "-Command", script],
+                       env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    else:
+        raise RuntimeError("Need OpenSSL or, on Windows, PowerShell 7")
     key.chmod(0o600)
     return cert, key
 
